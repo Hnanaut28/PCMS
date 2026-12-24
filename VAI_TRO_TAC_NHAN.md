@@ -1,4 +1,4 @@
-# Vai trò và nhiệm vụ của từng tác nhân trong PCMS v8
+# Vai trò và nhiệm vụ của từng tác nhân trong PCMS
 
 | Tác nhân | Mã vai trò | Chịu trách nhiệm chính |
 |---|---|---|
