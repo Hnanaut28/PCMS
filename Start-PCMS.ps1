@@ -16,6 +16,18 @@ $work=(New-Item -ItemType Directory -Force '.pcms-runtime/online').FullName
 $jar=Join-Path $PSScriptRoot 'pcms-backend\target\pcms-online-exec.jar'
 $base='http://127.0.0.1:5174'
 $target=ConvertFrom-StringData (Get-Content Database/neon.properties -Raw)
+function Open-PcmsBrowser {
+    if($NoBrowser){return}
+    foreach($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA)){
+        if(!$root){continue}
+        $chrome=Join-Path $root 'Google\Chrome\Application\chrome.exe'
+        if(Test-Path -LiteralPath $chrome -PathType Leaf){
+            Start-Process -FilePath $chrome -ArgumentList $base
+            return
+        }
+    }
+    Start-Process -FilePath $base
+}
 function New-PcmsSecret {
     $bytes=New-Object byte[] 27
     $rng=[Security.Cryptography.RandomNumberGenerator]::Create()
@@ -55,7 +67,7 @@ if($Accounts){
 if($Build -or $Reconnect){Stop-PcmsServer}
 if(!$Grant -and !$Revoke -and (Get-PcmsServer)){
     if(!(Test-PcmsOnline)){throw 'Check the network or restart using -Stop.'}
-    if(!$NoBrowser){Start-Process $base}
+    Open-PcmsBrowser
     return
 }
 if($Build -or !(Test-Path $jar)){Build-Pcms}
@@ -102,7 +114,7 @@ try{
         throw "Connection failed. Check login, TLS, Internet and $work/java.log"
     }
     Write-Host "PCMS online: $base"
-    if(!$NoBrowser){Start-Process $base}
+    Open-PcmsBrowser
 }finally{
     foreach($key in 'PCMS_OWNER_PASSWORD','PCMS_NEW_APP_PASSWORD','PCMS_DB_PASSWORD','PCMS_DB_USER','PCMS_ONLINE_HOST','PCMS_ONLINE_PORT','PCMS_ONLINE_DATABASE'){
         [Environment]::SetEnvironmentVariable($key,$null,'Process')
