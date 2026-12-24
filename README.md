@@ -38,5 +38,3 @@ Nếu gặp lỗi truy cập, kiểm tra đúng email, quyền đọc chuỗi k�
 - [pcms-frontend](pcms-frontend) chứa HTML, CSS và JavaScript đóng gói vào JAR.
 - [Database/neon.properties](Database/neon.properties) chứa project, nhánh, máy chủ, tên database và username. [Database/Neon.ps1](Database/Neon.ps1) lấy mật khẩu bằng phiên Neon mỗi khi khởi động backend. Không có đường dự phòng sang PostgreSQL local hoặc XML cũ.
 - [tests/neon-auth.ps1](tests/neon-auth.ps1) kiểm tra cách xử lý URL và trạng thái đăng nhập bằng dữ liệu giả lập. Các bài test integration.mjs và screens.cjs thay đổi dữ liệu, chỉ dùng trên môi trường thử biệt lập cổng 15173 với PCMS_DISPOSABLE_TEST=YES.
-
-[Hướng dẫn chia sẻ và quản lý quyền](QUAN_LY_NHOM.md)
