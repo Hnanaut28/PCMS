@@ -1,5 +1,10 @@
 INSERT INTO items(kind,code,name,unit,spec) VALUES
- ('p','SP-001','Bàn gỗ','cái','120 × 60 cm'),('p','SP-002','Ghế gỗ','cái','Ghế tựa');
+ ('p','SPSX-001','Bàn gỗ','cái','120 × 60 cm'),('p','SPSX-002','Ghế gỗ','cái','Ghế tựa');
+INSERT INTO v8.items(kind,code,name,unit,spec,purchased_of)
+ SELECT 'p','SPN-' || substr(p.code,6),p.name,p.unit,p.spec,p.id
+ FROM v8.items p WHERE p.kind='p' AND p.purchased_of IS NULL
+ AND NOT EXISTS(SELECT 1 FROM v8.items n WHERE n.purchased_of=p.id)
+ ORDER BY p.id;
 INSERT INTO bom VALUES (4,1,5),(4,2,20),(4,3,0.5),(5,1,3),(5,2,12),(5,3,0.3);
 INSERT INTO periods(period) VALUES (:'m');
 INSERT INTO plans(code,product,qty,actual,starts,ends,period,state,note) VALUES

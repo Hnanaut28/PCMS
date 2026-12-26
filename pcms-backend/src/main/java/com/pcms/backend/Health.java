@@ -1,5 +1,6 @@
 package com.pcms.backend;
 
+import com.pcms.backend.store.Store;
 import java.util.Map;
 import org.springframework.web.bind.annotation.*;
 

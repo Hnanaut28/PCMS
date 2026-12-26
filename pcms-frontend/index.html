@@ -1,5 +1,58 @@
 <!doctype html>
 <html lang="vi">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PCMS | Quản lý sản phẩm và chi phí sản xuất</title><meta name="description" content="Hệ thống quản lý sản phẩm và chi phí sản xuất"><link rel="stylesheet" href="style.css"></head>
-<body><div id="app"></div><dialog id="dialog" aria-labelledby="dialog-title"></dialog><div id="toast" role="status" aria-live="polite"></div><script src="app.js"></script></body>
+<body><div id="app"></div><dialog id="dialog" aria-labelledby="dialog-title"></dialog><div id="toast" role="status" aria-live="polite"></div>
+<script src="src/utils/format.js"></script>
+<script src="src/constants/session.js"></script>
+<script src="src/store/state.js"></script>
+<script src="src/services/pcms-http.js"></script>
+<script src="src/services/pcms-backend/products/save-product.js"></script>
+<script src="src/services/pcms-backend/products/delete-product.js"></script>
+<script src="src/services/pcms-backend/plans/save-plan.js"></script>
+<script src="src/services/pcms-backend/plans/delete-plan.js"></script>
+<script src="src/services/pcms-backend/tracking/update-progress.js"></script>
+<script src="src/services/pcms-backend/receipts/create-receipt.js"></script>
+<script src="src/services/pcms-backend/issues/create-issue.js"></script>
+<script src="src/services/pcms-backend/checks/create-check.js"></script>
+<script src="src/services/pcms-backend/checks/count-check.js"></script>
+<script src="src/services/pcms-backend/checks/review-check.js"></script>
+<script src="src/services/pcms-backend/checks/cancel-check.js"></script>
+<script src="src/services/pcms-backend/stock/confirm-document.js"></script>
+<script src="src/services/pcms-backend/stock/cancel-document.js"></script>
+<script src="src/services/pcms-backend/material/save-material-prices.js"></script>
+<script src="src/services/pcms-backend/costs/save-cost.js"></script>
+<script src="src/services/pcms-backend/costs/delete-cost.js"></script>
+<script src="src/services/pcms-backend/calculation/calculate.js"></script>
+<script src="src/services/pcms-backend/calculation/close-period.js"></script>
+<script src="src/services/pcms-backend/auth/login.js"></script>
+<script src="src/services/pcms-backend/auth/logout.js"></script>
+<script src="src/services/pcms-backend/auth/change-password.js"></script>
+<script src="src/services/pcms-backend/common/get-state.js"></script>
+<script src="src/store/session.js"></script>
+<script src="src/components/forms.js"></script>
+<script src="src/views/auth/login.js"></script>
+<script src="src/views/auth/account.js"></script>
+<script src="src/views/stock/movements.js"></script>
+<script src="src/services/alerts.js"></script>
+<script src="src/components/lineItems.js"></script>
+<script src="src/views/products/index.js"></script>
+<script src="src/views/plans/index.js"></script>
+<script src="src/views/tracking/index.js"></script>
+<script src="src/views/stock/index.js"></script>
+<script src="src/views/checks/index.js"></script>
+<script src="src/views/calculation/index.js"></script>
+<script src="src/views/reports/index.js"></script>
+<script src="src/utils/export.js"></script>
+<script src="src/views/calculation/report.js"></script>
+<script src="src/views/receipts/index.js"></script>
+<script src="src/views/issues/index.js"></script>
+<script src="src/views/common/warehouseNotes.js"></script>
+<script src="src/views/material/index.js"></script>
+<script src="src/views/labor/index.js"></script>
+<script src="src/views/overhead/index.js"></script>
+<script src="src/views/common/costs.js"></script>
+<script src="src/router/index.js"></script>
+<script src="src/layouts/shell.js"></script>
+<script src="src/main.js"></script>
+</body>
 </html>

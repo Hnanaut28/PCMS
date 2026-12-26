@@ -1,6 +1,8 @@
 /.pcms-runtime/
 /pcms-backend/target/
 /tests/node_modules/
+/pcms-frontend/node_modules/
+/pcms-frontend/dist/
 .env
 .env.*
 !.env.example
@@ -31,3 +33,12 @@ Thumbs.db
 .neonctl/
 credentials.json
 profiles.json
+
+.gradle/
+build/
+!/pcms-backend/gradle/wrapper/gradle-wrapper.jar
+
+# Local database submission files
+/PCMS-Database.sql
+/HUONG-DAN.txt
+/PCMS-Database.zip

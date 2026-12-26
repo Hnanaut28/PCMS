@@ -10,7 +10,8 @@ public class Pcms {
             Team.run(args);
             return;
         }
-        Cloud.configure();
-        SpringApplication.run(Pcms.class,args);
+        var app = new SpringApplication(Pcms.class);
+        app.setDefaultProperties(Cloud.datasource());
+        app.run(args);
     }
 }

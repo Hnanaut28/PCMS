@@ -5,3 +5,8 @@
 *.java text eol=lf
 *.js text eol=lf
 *.md text eol=lf
+
+*.bat text eol=crlf
+gradlew text eol=lf
+*.gradle text eol=lf
+*.jar binary

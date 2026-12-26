@@ -3,6 +3,8 @@ param(
     [Parameter(ParameterSetName='Start')][switch]$NoBrowser,
     [Parameter(ParameterSetName='Start')][switch]$Build,
     [Parameter(ParameterSetName='Start')][switch]$Reconnect,
+    [switch]$BackendOnly,
+    [switch]$FrontendOnly,
     [Parameter(ParameterSetName='Stop')][switch]$Stop,
     [Parameter(ParameterSetName='Accounts')][switch]$Accounts,
     [Parameter(ParameterSetName='Grant',Mandatory)][string]$Grant,
@@ -13,8 +15,14 @@ $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $work=(New-Item -ItemType Directory -Force '.pcms-runtime/online').FullName
 . "$PSScriptRoot\Database\Neon.ps1"
-$jar=Join-Path $PSScriptRoot 'pcms-backend\target\pcms-online-exec.jar'
-$base='http://127.0.0.1:5174'
+$jar=Join-Path $PSScriptRoot 'pcms-backend\build\libs\pcms-backend.jar'
+$frontend=Join-Path $PSScriptRoot 'pcms-frontend'
+$vite=Join-Path $frontend 'node_modules\vite\bin\vite.js'
+$legacyJar=Join-Path $PSScriptRoot 'pcms-backend\build\libs\pcms-online-exec.jar'
+$oldModuleJar=Join-Path $PSScriptRoot 'pcms-backend\pcms-backend-resource\build\libs\pcms-online-exec.jar'
+$previousJar=Join-Path $PSScriptRoot 'pcms-backend\target\pcms-online-exec.jar'
+$base='http://127.0.0.1:5173'
+$api='http://127.0.0.1:8080'
 $target=ConvertFrom-StringData (Get-Content Database/neon.properties -Raw)
 function Open-PcmsBrowser {
     if($NoBrowser){return}
@@ -35,13 +43,14 @@ function New-PcmsSecret {
     [Convert]::ToBase64String($bytes).Replace('+','-').Replace('/','_')
 }
 function Test-PcmsOnline {
-    try{$h=Invoke-RestMethod "$base/api/health" -TimeoutSec 6;return ($h.app -eq 'pcms-v8' -and $h.mode -eq 'online')}catch{return $false}
+    try{$h=Invoke-RestMethod "$api/api/health" -TimeoutSec 6;return ($h.app -eq 'pcms-v8' -and $h.mode -eq 'online')}catch{return $false}
 }
 function Get-PcmsServer {
     if(Test-Path "$work/java.pid"){
         $javaId=[int](Get-Content "$work/java.pid")
         $proc=Get-CimInstance Win32_Process -Filter "ProcessId=$javaId"
-        if($proc -and $proc.Name -eq 'java.exe' -and $proc.CommandLine.Contains($jar)){return $proc}
+        if($proc -and $proc.Name -eq 'java.exe' -and $proc.CommandLine -and
+           ($proc.CommandLine.Contains($jar) -or $proc.CommandLine.Contains($legacyJar) -or $proc.CommandLine.Contains($oldModuleJar) -or $proc.CommandLine.Contains($previousJar))){return $proc}
     }
 }
 function Stop-PcmsServer {
@@ -54,29 +63,97 @@ function Stop-PcmsServer {
 function Build-Pcms {
     Push-Location pcms-backend
     try{
-        & .\mvnw.cmd package
-        if($LASTEXITCODE -or !(Test-Path $jar)){throw 'Build failed. Check JDK 17 and Maven access.'}
+        & .\gradlew.bat build --console=plain
+        if($LASTEXITCODE -or !(Test-Path $jar)){throw 'Build failed. Check JDK 17 and Gradle access.'}
     }finally{Pop-Location}
 }
-if($Stop){Stop-PcmsServer;return}
+
+function Test-PcmsPort([int]$Port) {
+    $tcp=New-Object Net.Sockets.TcpClient
+    try{$tcp.Connect('127.0.0.1',$Port); return $true}
+    catch [Net.Sockets.SocketException]{return $false}
+    finally{$tcp.Dispose()}
+}
+function Test-PcmsFrontend {
+    try{
+        $html=(Invoke-WebRequest $base -UseBasicParsing -TimeoutSec 3).Content
+        return ($html.Contains('src/main.js') -and $html.Contains('services/pcms-http.js'))
+    }catch{return $false}
+}
+function Stop-PcmsFrontend {
+    if(!(Test-Path "$work/vite.pid")){return}
+    $nodeId=[int](Get-Content "$work/vite.pid")
+    $proc=Get-CimInstance Win32_Process -Filter "ProcessId=$nodeId"
+    if($proc -and $proc.Name -eq 'node.exe' -and $proc.CommandLine -and $proc.CommandLine.Contains($vite)){
+        Stop-Process -Id $nodeId -ErrorAction Stop
+        Wait-Process -Id $nodeId -Timeout 15 -ErrorAction SilentlyContinue
+    }
+}
+function Start-PcmsFrontend {
+    if(Test-PcmsPort 5173){
+        if(Test-PcmsFrontend){return}
+        throw 'Port 5173 is in use by another app.'
+    }
+    Push-Location $frontend
+    try{
+        if(!(Get-Command node.exe -ErrorAction SilentlyContinue)){throw 'Install Node.js 22.12+ with npm.'}
+        if(!(Test-Path $vite) -or $Build){
+            & npm.cmd ci --ignore-scripts --no-audit --no-fund
+            if($LASTEXITCODE){throw 'Cannot install frontend packages.'}
+        }
+        $web=Start-Process node.exe -WindowStyle Hidden -PassThru -WorkingDirectory $frontend -ArgumentList """$vite""" -RedirectStandardOutput "$work/vite.log" -RedirectStandardError "$work/vite.err"
+        $web.Id | Set-Content "$work/vite.pid"
+        for($i=0;$i -lt 15;$i++){
+            if($web.HasExited){break}
+            if((Test-PcmsPort 5173) -and (Test-PcmsFrontend)){return}
+            Start-Sleep -Milliseconds 500
+        }
+        Stop-PcmsFrontend
+        throw "Frontend failed. Check $work/vite.err"
+    }finally{Pop-Location}
+}
+function Start-PcmsBackend {
+    $existing=Get-PcmsServer
+    if($existing -and !$existing.CommandLine.Contains($jar)){Stop-PcmsServer}
+    if(Test-PcmsPort 8080){
+        if(!(Test-PcmsOnline)){throw 'Port 8080 is busy or PCMS cannot connect to Neon.'}
+        if($Build -or $Reconnect){throw 'Stop the manually started backend before rebuilding or reconnecting.'}
+        return
+    }
+    if($Build -or !(Test-Path $jar)){Build-Pcms}
+    if($Reconnect){
+        $cli=Get-PcmsNeonCli -Directory $work
+        Get-PcmsNeonPassword -Cli $cli -Target $target -Reconnect | Out-Null
+    }
+    $server=Start-Process java -WindowStyle Hidden -PassThru -WorkingDirectory $PSScriptRoot -ArgumentList "-jar ""$jar""" -RedirectStandardOutput "$work/java.log" -RedirectStandardError "$work/java.err"
+    $server.Id | Set-Content "$work/java.pid"
+    Write-Host 'Waiting for backend. Approve Neon login in your browser if prompted.'
+    for($i=0;$i -lt 330;$i++){
+        if($server.HasExited){break}
+        if((Test-PcmsPort 8080) -and (Test-PcmsOnline)){return}
+        Start-Sleep 1
+    }
+    Stop-PcmsServer
+    throw "Backend failed. Check Neon access and $work/java.err or $work/java.log"
+}
+if($BackendOnly -and $FrontendOnly){throw 'Choose one component or omit both flags.'}
+if($FrontendOnly -and $Reconnect){throw 'Reconnect requires the backend.'}
+if($Stop){
+    if(!$BackendOnly){Stop-PcmsFrontend}
+    if(!$FrontendOnly){Stop-PcmsServer}
+    return
+}
 if($Accounts){
     if(!(Test-Path "$work/initial.xml")){throw 'Initial logins are available only on the original owner PC. Use your assigned personal account.'}
     Import-Clixml "$work/initial.xml" | ForEach-Object {Write-Host $_.UserName $_.GetNetworkCredential().Password}
     return
 }
-if($Build -or $Reconnect){Stop-PcmsServer}
-if(!$Grant -and !$Revoke -and (Get-PcmsServer)){
-    if(!(Test-PcmsOnline)){throw 'Check the network or restart using -Stop.'}
-    Open-PcmsBrowser
-    return
-}
-if($Build -or !(Test-Path $jar)){Build-Pcms}
-Write-Host "Neon: $($target.host):$($target.port) / $($target.database)"
-try{
-    $env:PCMS_ONLINE_HOST=$target.host
-    $env:PCMS_ONLINE_PORT=$target.port
-    $env:PCMS_ONLINE_DATABASE=$target.database
-    if($Grant -or $Revoke){
+if($Grant -or $Revoke){
+    if(!(Test-Path $jar)){Build-Pcms}
+    try{
+        $env:PCMS_ONLINE_HOST=$target.host
+        $env:PCMS_ONLINE_PORT=$target.port
+        $env:PCMS_ONLINE_DATABASE=$target.database
         $member=if($Grant){$Grant}else{$Revoke}
         if($member -cnotmatch '^[a-z][a-z0-9_]{2,29}$' -or $member -in 'manager','accountant','warehouse'){throw 'Use a unique personal login in lowercase.'}
         $secret=Read-Host 'Neon password of pcms_owner (hidden, never saved)' -AsSecureString
@@ -94,29 +171,19 @@ try{
             Write-Host "PCMS account disabled for $member. Remove Neon and GitHub access separately."
         }
         return
+    }finally{
+        $env:PCMS_OWNER_PASSWORD=$null
+        $env:PCMS_NEW_APP_PASSWORD=$null
     }
-    $cli=Get-PcmsNeonCli -Directory $work
-    $env:PCMS_DB_USER=$target.username
-    $env:PCMS_DB_PASSWORD=Get-PcmsNeonPassword -Cli $cli -Target $target -Reconnect:$Reconnect
-    $tcp=New-Object Net.Sockets.TcpClient
-    try{$tcp.Connect('127.0.0.1',5174)}catch [Net.Sockets.SocketException]{}finally{$busy=$tcp.Connected;$tcp.Dispose()}
-    if($busy){throw 'Port 5174 is already in use. Stop the other copy first.'}
-    $server=Start-Process java -WindowStyle Hidden -PassThru -ArgumentList "-jar ""$jar""" -RedirectStandardOutput "$work/java.log" -RedirectStandardError "$work/java.err"
-    $server.Id | Set-Content "$work/java.pid"
-    $ready=$false
-    for($i=0;$i -lt 12;$i++){
-        if($server.HasExited){break}
-        if(Test-PcmsOnline){$ready=$true;break}
-        Start-Sleep 1
-    }
-    if(!$ready){
-        if(!$server.HasExited){Stop-Process -Id $server.Id}
-        throw "Connection failed. Check login, TLS, Internet and $work/java.log"
-    }
-    Write-Host "PCMS online: $base"
+}
+if(!$FrontendOnly){
+    if($Build -or $Reconnect){Stop-PcmsServer}
+    Start-PcmsBackend
+    Write-Host "Backend: $api/api/health"
+}
+if(!$BackendOnly){
+    if($Build){Stop-PcmsFrontend}
+    Start-PcmsFrontend
+    Write-Host "Frontend: $base"
     Open-PcmsBrowser
-}finally{
-    foreach($key in 'PCMS_OWNER_PASSWORD','PCMS_NEW_APP_PASSWORD','PCMS_DB_PASSWORD','PCMS_DB_USER','PCMS_ONLINE_HOST','PCMS_ONLINE_PORT','PCMS_ONLINE_DATABASE'){
-        [Environment]::SetEnvironmentVariable($key,$null,'Process')
-    }
 }
